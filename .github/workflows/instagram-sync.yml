@@ -2,8 +2,7 @@ name: Instagram Reel preview sync
 
 on:
   schedule:
-    # Run often enough to keep the app current even when GitHub delays a scheduled job.
-    - cron: "7,37 * * * *"
+    - cron: "17 */4 * * *"
   workflow_dispatch:
 
 permissions:
