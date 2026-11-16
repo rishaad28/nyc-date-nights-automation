@@ -103,10 +103,10 @@ jobs:
         if: steps.queue.outputs.recovery_count != '0'
         run: |
           curl --fail --silent --show-error --location \
-            "https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp_linux" \
+            "https://github.com/yt-dlp/yt-dlp/releases/download/2026.10.26/yt-dlp_linux" \
             --output "$RUNNER_TEMP/yt-dlp"
           curl --fail --silent --show-error --location \
-            "https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/SHA2-256SUMS" \
+            "https://github.com/yt-dlp/yt-dlp/releases/download/2026.10.26/SHA2-256SUMS" \
             --output "$RUNNER_TEMP/SHA2-256SUMS"
           expected="$(awk '$2 == "yt-dlp_linux" {print $1}' "$RUNNER_TEMP/SHA2-256SUMS")"
           if [ -z "$expected" ]; then
