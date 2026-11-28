@@ -1,6 +1,9 @@
 name: Instagram Reel preview sync
 
 on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/instagram-sync.yml"]
   schedule:
     - cron: "17 */4 * * *"
   workflow_dispatch:
@@ -18,6 +21,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Import newly published Reels
+        id: import
         env:
           SYNC_URL: ${{ secrets.NYCDN_SYNC_URL }}
           ADMIN_TOKEN: ${{ secrets.NYCDN_ADMIN_TOKEN }}
@@ -42,7 +46,8 @@ jobs:
             exit 1
           fi
 
-          jq '{synced, received, newestPublishedAt, repaired, mediaNeedsNormalization, pending}' "$response_file"
+          jq '{synced, received, newestPublishedAt, repaired, mediaNeedsNormalization, pending, stalledVenueReels}' "$response_file"
+          echo "stalled_venues=$(jq '(.stalledVenueReels // []) | length' "$response_file")" >> "$GITHUB_OUTPUT"
 
       - name: Check the short-preview queue
         id: queue
@@ -139,3 +144,13 @@ jobs:
         run: |
           echo "::error::At least one protected Reel still needs playable preview media. It remains hidden and will retry automatically."
           exit 1
+
+      - name: Report Reels stalled in venue matching
+        if: always() && steps.import.outcome == 'success'
+        env:
+          STALLED_VENUES: ${{ steps.import.outputs.stalled_venues }}
+        run: |
+          if [[ "$STALLED_VENUES" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::$STALLED_VENUES recent Reel(s) have been waiting on venue verification for over a day. See the import step for details."
+            exit 1
+          fi
