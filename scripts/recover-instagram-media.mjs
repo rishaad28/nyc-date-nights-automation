@@ -20,7 +20,7 @@ const ffmpegPath = String(process.env.FFMPEG_PATH ||
 const jobLimit = Math.max(1, Math.min(12, Number(process.env.RECOVERY_JOB_LIMIT || 4)));
 
 if (!baseUrl || !token) throw new Error("NYCDN_MEDIA_BASE_URL and NYCDN_MEDIA_UPLOAD_TOKEN are required.");
-if (!cookiesBase64) throw new Error("NYCDN_INSTAGRAM_COOKIES_B64 is required for protected Reel recovery.");
+if (!cookiesBase64 && !playwrightPath) throw new Error("An Instagram recovery method must be configured.");
 if (!ffmpegPath) throw new Error("An ffmpeg executable is unavailable.");
 
 const headers = { authorization: `Bearer ${token}` };
@@ -103,12 +103,13 @@ for (const job of jobs) {
     if (!shortcode || !job.reelId) throw new Error("The recovery job is missing its Reel identity.");
     let source;
     try {
+      if (!cookiesBase64) throw new Error("The saved Instagram session is unavailable.");
       source = await downloadInstagramVideo(job, workspace);
     } catch (error) {
       if (!playwrightPath) throw error;
       console.log("Retrying " + shortcode + " through Instagram's public player.");
       try {
-        source = await downloadPublicInstagramReel(shortcode, path.join(workspace, "public.mp4"), playwrightPath);
+        source = await downloadPublicInstagramReel(shortcode, path.join(workspace, "public.mp4"), playwrightPath, ffmpegPath);
         console.log("Public player supplied video for " + shortcode + ".");
       } catch (publicError) {
         console.warn(shortcode + ": " + publicError.message);
