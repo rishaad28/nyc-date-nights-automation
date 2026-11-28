@@ -1,9 +1,6 @@
 name: Instagram Reel preview sync
 
 on:
-  push:
-    branches: [main]
-    paths: [".github/workflows/instagram-sync.yml"]
   schedule:
     - cron: "17 */4 * * *"
   workflow_dispatch:
@@ -17,7 +14,6 @@ concurrency:
 
 jobs:
   sync:
-    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -160,35 +156,3 @@ jobs:
             echo "::error::$STALLED_VENUES recent Reel(s) have been waiting on venue verification for over a day. See the import step for details."
             exit 1
           fi
-
-  public-player-check:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 6
-    strategy:
-      fail-fast: false
-      matrix:
-        shortcode: [Df25sn5hqyv, Df5sLg-y7Wb, DgJIMqBhMo_]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e
-        with:
-          node-version: 22
-      - name: Prepare public playback verification
-        run: |
-          npm install --prefix "$RUNNER_TEMP/nycdn-probe" --ignore-scripts --no-package-lock --no-fund --no-audit playwright-core@1.65.1
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg
-      - name: Verify Reel directly from Instagram without credentials
-        env:
-          REEL_CODE: ${{ matrix.shortcode }}
-        run: |
-          node --input-type=module <<'NODE'
-          import { downloadPublicInstagramReel } from "./scripts/instagram-public-preview.mjs";
-          let { RUNNER_TEMP, REEL_CODE } = process.env;
-          await downloadPublicInstagramReel(REEL_CODE, RUNNER_TEMP + "/verified.mp4", RUNNER_TEMP + "/nycdn-probe/node_modules/playwright-core/index.mjs", "/usr/bin/ffmpeg");
-          console.log("Verified Instagram source for " + REEL_CODE);
-          NODE
-          /usr/bin/ffmpeg -nostdin -v error -xerror -i "$RUNNER_TEMP/verified.mp4" -t 5.5 -map 0:v:0 -an -f null -
