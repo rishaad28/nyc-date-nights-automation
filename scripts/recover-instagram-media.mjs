@@ -5,12 +5,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import bundledFfmpegPath from "ffmpeg-static";
+import { downloadPublicInstagramReel } from "./instagram-public-preview.mjs";
 
 const exec = promisify(execFile);
 const baseUrl = String(process.env.NYCDN_MEDIA_BASE_URL || "").replace(/\/$/, "");
 const token = String(process.env.NYCDN_MEDIA_UPLOAD_TOKEN || "");
 const cookiesBase64 = String(process.env.NYCDN_INSTAGRAM_COOKIES_B64 || "");
 const ytDlpPath = String(process.env.YT_DLP_PATH || "yt-dlp");
+const playwrightPath = String(process.env.NYCDN_PLAYWRIGHT_PATH || "");
 // The bundled binary can segfault when yt-dlp extracts a short Instagram
 // section on Ubuntu. GitHub's runner provides a system ffmpeg for this job.
 const ffmpegPath = String(process.env.FFMPEG_PATH ||
@@ -99,7 +101,32 @@ for (const job of jobs) {
   const workspace = await mkdtemp(path.join(tmpdir(), "nycdn-recovery-"));
   try {
     if (!shortcode || !job.reelId) throw new Error("The recovery job is missing its Reel identity.");
-    const source = await downloadInstagramVideo(job, workspace);
+    let source;
+    try {
+      source = await downloadInstagramVideo(job, workspace);
+    } catch (error) {
+      if (!playwrightPath) throw error;
+      console.log("Retrying " + shortcode + " through Instagram's public player.");
+      try {
+        source = await downloadPublicInstagramReel(shortcode, path.join(workspace, "public.mp4"), playwrightPath);
+        console.log("Public player supplied video for " + shortcode + ".");
+      } catch (publicError) {
+        console.warn(shortcode + ": " + publicError.message);
+        const fallbackUrl = baseUrl + "/reel-previews/featured/" + shortcode + ".mp4";
+        const fallback = await fetch(fallbackUrl, { redirect: "error", signal: AbortSignal.timeout(12_000) });
+        const length = Number(fallback.headers.get("content-length"));
+        if (!fallback.ok || !/^video\/mp4\b/i.test(fallback.headers.get("content-type") || "")
+          || !length || length > 5 * 1024 * 1024) {
+          await fallback.body?.cancel();
+          throw publicError;
+        }
+        source = path.join(workspace, "bundled.mp4");
+        const bytes = Buffer.from(await fallback.arrayBuffer());
+        if (bytes.length !== length) throw publicError;
+        await writeFile(source, bytes, { mode: 0o600 });
+        console.log("Using the app's verified backup preview for " + shortcode + ".");
+      }
+    }
     const preview = path.join(workspace, "recovered.mp4");
     await normalizedPreview(source, preview);
     await upload(job, preview);
