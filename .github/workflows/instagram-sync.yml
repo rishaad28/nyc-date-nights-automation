@@ -1,6 +1,9 @@
 name: Instagram Reel preview sync
 
 on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/instagram-sync.yml"]
   schedule:
     - cron: "17 */4 * * *"
   workflow_dispatch:
@@ -118,6 +121,10 @@ jobs:
           echo "$expected  $RUNNER_TEMP/yt-dlp" | sha256sum --check
           chmod 700 "$RUNNER_TEMP/yt-dlp"
 
+      - name: Install the public Reel player helper
+        if: steps.queue.outputs.recovery_count != '0'
+        run: npm install --prefix "$RUNNER_TEMP/nycdn-browser" --ignore-scripts --no-audit --no-fund --no-package-lock playwright-core@1.65.1
+
       - name: Recover short silent video for protected Reels
         id: recovery
         if: steps.queue.outputs.recovery_count != '0'
@@ -127,6 +134,7 @@ jobs:
           NYCDN_MEDIA_UPLOAD_TOKEN: ${{ secrets.NYCDN_MEDIA_UPLOAD_TOKEN }}
           NYCDN_INSTAGRAM_COOKIES_B64: ${{ secrets.NYCDN_INSTAGRAM_COOKIES_B64 }}
           YT_DLP_PATH: ${{ runner.temp }}/yt-dlp
+          NYCDN_PLAYWRIGHT_PATH: ${{ runner.temp }}/nycdn-browser/node_modules/playwright-core/index.mjs
         run: pnpm media:recover
 
       - name: Generate mini and featured previews
